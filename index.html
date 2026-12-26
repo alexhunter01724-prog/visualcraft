@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisualCraft</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font-family:sans-serif;color:#fff;background:#060b18;border:3px solid #d4af37}
+.bar{display:flex;justify-content:space-around;align-items:center;padding:6px;background:#050a16;border-bottom:2px solid #d4af37;border-top:1px solid #d4af37}
+button,label{background:none;border:0;color:#ffd76a;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px}
+.bar img{width:34px;height:34px;object-fit:contain}
+#logo{width:46px;height:46px;border-radius:50%;border:2px solid #d4af37}
+.big{font-size:28px;line-height:34px}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px;background:radial-gradient(circle,#12336b,#060b18)}
+canvas{max-width:100%;max-height:100%;touch-action:none;border:2px solid #d4af37;box-shadow:0 0 18px #ffd76a88}
+.panel{display:none;gap:8px;align-items:center;overflow-x:auto;padding:8px;height:88px;flex:none;background:#0a142b;border-top:1px solid #d4af37}
+.panel.on{display:flex}
+.t{flex:none;width:62px;height:70px;object-fit:cover;border:2px solid #d4af37;border-radius:8px}
+.tool{flex:none;border:1px solid #d4af37;border-radius:8px;padding:10px}
+input[type=text]{flex:1;min-width:150px;padding:10px;border-radius:8px;border:1px solid #d4af37}
+input[type=file]{display:none}
+#about{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#about img{max-width:86%;border:3px solid #d4af37;border-radius:14px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <img id="logo" src="images/img1.jpg" alt="VisualCraft">
+  <button id="new"><img src="images/img2.png" alt="">New</button>
+  <label><img src="images/img3.png" alt="">Photo<input type="file" id="photo" accept="image/*"></label>
+  <button id="undo"><span class="big">↶</span>Undo</button>
+  <button id="save"><img src="images/img4.png" alt="">Save</button>
+</div>
+<main><canvas id="c" width="1080" height="1080"></canvas></main>
+
+<div class="panel on" id="bgP"><label class="tool">+ My BG<input type="file" id="mybg" accept="image/*"></label></div>
+<div class="panel" id="textP">
+  <button class="tool" id="addText">+ Text</button>
+  <input type="text" id="txt" placeholder="Select text, type here">
+  <input type="color" id="color" value="#ffd76a">
+</div>
+<div class="panel" id="stickP"></div>
+<div class="panel" id="editP">
+  <button class="tool" id="bigger">Bigger</button>
+  <button class="tool" id="smaller">Smaller</button>
+  <button class="tool" id="rotate">Rotate</button>
+  <button class="tool" id="del">Delete</button>
+</div>
+
+<div class="bar">
+  <button data-p="bgP"><img src="images/img5.png" alt="">Design</button>
+  <button data-p="textP"><span class="big">A</span>Text</button>
+  <button data-p="stickP"><span class="big">★</span>Sticker</button>
+  <button data-p="editP"><img src="images/img6.png" alt="">Edit</button>
+</div>
+
+<div id="about"><img src="images/img7.jpg" alt=""><b>VisualCraft: Turn Your Ideas Into Visuals</b><span>Tap to close</span></div>
+
+<script>
+const BGS = ["images/img8.jpg",
+  "images/img9.jpg",
+  "images/img10.jpg",
+  "images/img11.jpg",
+  "images/img12.jpg",
+  "images/img13.jpg",
+  "images/img14.jpg",
+  "images/img15.jpg",
+  "images/img16.jpg",
+  "images/img17.jpg",
+  "images/img18.jpg"];
+const STICKERS = ["images/img19.png",
+  "images/img4.png",
+  "images/img20.png"];
+const $ = id => document.getElementById(id);
+const c = $('c'), x = c.getContext('2d');
+let bg = null, items = [], sel = null, hist = [], drag = null;
+
+function load(src) {
+  return new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+}
+function snap() {
+  hist.push({ bg, items: items.map(i => ({ ...i })) });
+  if (hist.length > 30) hist.shift();
+}
+function size(i) {
+  if (i.img) return [i.w, i.w * i.img.height / i.img.width];
+  x.font = 'bold ' + i.w + 'px sans-serif';
+  return [x.measureText(i.text).width, i.w * 1.3];
+}
+function draw(clean) {
+  x.fillStyle = '#060b18';
+  x.fillRect(0, 0, 1080, 1080);
+  if (bg) {
+    const s = Math.max(1080 / bg.width, 1080 / bg.height);
+    x.drawImage(bg, (1080 - bg.width * s) / 2, (1080 - bg.height * s) / 2, bg.width * s, bg.height * s);
+  }
+  for (const i of items) {
+    const [w, h] = size(i);
+    x.save();
+    x.translate(i.x, i.y);
+    x.rotate(i.r * Math.PI / 180);
+    if (i.img) x.drawImage(i.img, -w / 2, -h / 2, w, h);
+    else {
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillStyle = i.color;
+      x.shadowColor = '#000';
+      x.shadowBlur = 14;
+      x.fillText(i.text, 0, 0);
+      x.shadowColor = 'transparent';
+    }
+    if (i === sel && !clean) {
+      x.strokeStyle = '#ffd76a';
+      x.lineWidth = 4;
+      x.setLineDash([14, 10]);
+      x.strokeRect(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16);
+    }
+    x.restore();
+  }
+}
+function pick(i) {
+  sel = i;
+  $('txt').value = i && !i.img ? i.text : '';
+  draw();
+}
+function add(o) {
+  snap();
+  const item = { x: 540, y: 540, r: 0, ...o };
+  items.push(item);
+  pick(item);
+}
+function addText() {
+  add({ text: 'New Text', w: 110, color: $('color').value });
+}
+function thumb(panel, src, action) {
+  const t = document.createElement('img');
+  t.className = 't';
+  t.src = src;
+  t.onclick = async () => action(await load(src));
+  $(panel).appendChild(t);
+}
+function setBg(img) { snap(); bg = img; draw(); }
+function readFile(input, action) {
+  input.onchange = () => {
+    const f = input.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = async () => action(await load(r.result), r.result);
+    r.readAsDataURL(f);
+    input.value = '';
+  };
+}
+
+BGS.forEach(s => thumb('bgP', s, setBg));
+STICKERS.forEach(s => thumb('stickP', s, img => add({ img, w: 320 })));
+readFile($('photo'), img => add({ img, w: 700 }));
+readFile($('mybg'), (img, src) => { setBg(img); thumb('bgP', src, setBg); });
+
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === b.dataset.p));
+});
+$('addText').onclick = addText;
+$('txt').onfocus = () => { if (sel && !sel.img) snap(); };
+$('txt').oninput = () => { if (sel && !sel.img) { sel.text = $('txt').value; draw(); } };
+$('color').onchange = () => { if (sel && !sel.img) { snap(); sel.color = $('color').value; draw(); } };
+
+function edit(change) {
+  if (!sel) return alert('Tap a text or photo first');
+  snap();
+  change(sel);
+  draw();
+}
+$('bigger').onclick = () => edit(i => i.w *= 1.15);
+$('smaller').onclick = () => edit(i => i.w *= 0.87);
+$('rotate').onclick = () => edit(i => i.r += 15);
+$('del').onclick = () => edit(i => { items = items.filter(a => a !== i); sel = null; });
+$('undo').onclick = () => {
+  const h = hist.pop();
+  if (h) { bg = h.bg; items = h.items; pick(null); }
+};
+$('new').onclick = () => { snap(); items = []; pick(null); addText(); };
+
+function point(e) {
+  const r = c.getBoundingClientRect();
+  return [(e.clientX - r.left) * 1080 / r.width, (e.clientY - r.top) * 1080 / r.height];
+}
+c.onpointerdown = e => {
+  const [px, py] = point(e);
+  const found = [...items].reverse().find(i => {
+    const [w, h] = size(i);
+    return Math.abs(px - i.x) < w / 2 && Math.abs(py - i.y) < h / 2;
+  });
+  pick(found || null);
+  if (found) { snap(); drag = [px - found.x, py - found.y]; c.setPointerCapture(e.pointerId); }
+};
+c.onpointermove = e => {
+  if (!drag || !sel) return;
+  const [px, py] = point(e);
+  sel.x = px - drag[0];
+  sel.y = py - drag[1];
+  draw();
+};
+c.onpointerup = c.onpointercancel = () => drag = null;
+
+$('save').onclick = () => {
+  draw(true);
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = 'visualcraft.png';
+  a.click();
+  draw();
+};
+$('logo').onclick = () => $('about').style.display = 'flex';
+$('about').onclick = () => $('about').style.display = 'none';
+
+load(BGS[0]).then(img => {
+  bg = img;
+  addText();
+  hist = [];
+});
+</script>
+</body>
+</html>
